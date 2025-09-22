@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lumera NFT Gallery - Showcase Collections</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/alpinejs/3.13.3/cdn.min.js" defer></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { 
+            background: linear-gradient(135deg, #0f0f23 0%, #1a1a2e 50%, #16213e 100%);
+            min-height: 100vh;
+        }
+        .nft-card {
+            backdrop-filter: blur(10px);
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .nft-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 25px 50px rgba(0, 255, 204, 0.15);
+        }
+        .lumera-gradient {
+            background: linear-gradient(135deg, #00ffcc 0%, #0099ff  100%);
+        }
+        .pulse-animation {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        .loading-spinner {
+            border: 3px solid rgba(0, 255, 204, 0.3);
+            border-radius: 50%;
+            border-top: 3px solid #00ffcc;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="text-white">
+    <div x-data="nftGallery()" class="min-h-screen">
+        <!-- Header -->
+        <header class="bg-black/20 backdrop-blur-lg border-b border-white/10 sticky top-0 z-50">
+            <div class="container mx-auto px-6 py-4">
+                <div class="flex justify-between items-center">
+                    <div class="flex items-center space-x-3">
+                        <div class="w-10 h-10 lumera-gradient rounded-full flex items-center justify-center">
+                            <span class="text-black font-bold text-lg">L</span>
+                        </div>
+                        <div>
+                            <h1 class="text-2xl font-bold">Lumera NFT Gallery</h1>
+                            <p class="text-sm text-gray-400">Showcase Collections on Lumera Network</p>
+                        </div>
+                    </div>
+                    
+                    <div class="flex items-center space-x-4">
+                        <template x-if="!isConnected">
+                            <button @click="connectWallet()" 
+                                class="lumera-gradient text-black px-6 py-2 rounded-lg font-semibold hover:opacity-90 transition-all duration-300">
+                                Connect Keplr Wallet
+                            </button>
+                        </template>
+                        
+                        <template x-if="isConnected">
+                            <div class="bg-white/10 px-4 py-2 rounded-lg border border-white/20">
+                                <div class="flex items-center space-x-3">
+                                    <div class="w-3 h-3 bg-green-400 rounded-full pulse-animation"></div>
+                                    <div>
+                                        <p class="text-sm font-semibold" x-text="address"></p>
+                                        <p class="text-xs text-gray-400">
+                                            Balance: <span x-text="balance"></span> LUME
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Network Status -->
+        <div class="container mx-auto px-6 py-4">
+            <div class="bg-blue-500/20 border border-blue-500/30 rounded-lg p-4 mb-6">
+                <div class="flex items-center space-x-3">
+                    <div class="w-4 h-4 bg-blue-400 rounded-full pulse-animation"></div>
+                    <div>
+                        <p class="font-semibold">Connected to Lumera Testnet</p>
+                        <p class="text-sm text-gray-300">Chain ID: lumera-testnet-2 | RPC: LinkNode</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading State -->
+        <template x-if="loading">
+            <div class="container mx-auto px-6 py-12 text-center">
+                <div class="loading-spinner mx-auto mb-4"></div>
+                <p class="text-gray-400">Loading NFT Collections...</p>
+            </div>
+        </template>
+
+        <!-- Main Content -->
+        <div class="container mx-auto px-6 pb-12">
+            <!-- Stats -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                <div class="nft-card rounded-xl p-6 transition-all duration-300">
+                    <h3 class="text-lg font-semibold mb-2">Total Collections</h3>
+                    <p class="text-3xl font-bold lumera-gradient bg-clip-text text-transparent" x-text="collections.length"></p>
+                </div>
+                <div class="nft-card rounded-xl p-6 transition-all duration-300">
+                    <h3 class="text-lg font-semibold mb-2">Total NFTs</h3>
+                    <p class="text-3xl font-bold lumera-gradient bg-clip-text text-transparent" x-text="totalNFTs"></p>
+                </div>
+                <div class="nft-card rounded-xl p-6 transition-all duration-300">
+                    <h3 class="text-lg font-semibold mb-2">Network Status</h3>
+                    <p class="text-lg font-semibold text-green-400">✓ Active</p>
+                </div>
+            </div>
+
+            <!-- Collections Filter -->
+            <div class="mb-8">
+                <div class="flex flex-wrap gap-3">
+                    <button @click="selectedCollection = 'all'" 
+                        :class="selectedCollection === 'all' ? 'lumera-gradient text-black' : 'bg-white/10 text-white hover:bg-white/20'"
+                        class="px-4 py-2 rounded-lg transition-all duration-300">
+                        All Collections
+                    </button>
+                    <template x-for="collection in collections" :key="collection.name">
+                        <button @click="selectedCollection = collection.name" 
+                            :class="selectedCollection === collection.name ? 'lumera-gradient text-black' : 'bg-white/10 text-white hover:bg-white/20'"
+                            class="px-4 py-2 rounded-lg transition-all duration-300"
+                            x-text="collection.name">
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <!-- NFT Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                <template x-for="nft in filteredNFTs" :key="nft.id">
+                    <div class="nft-card rounded-xl overflow-hidden transition-all duration-300 hover:scale-105 cursor-pointer"
+                         @click="openModal(nft)">
+                        <div class="relative">
+                            <img :src="nft.image" :alt="nft.name" class="w-full h-64 object-cover">
+                            <div class="absolute top-3 right-3">
+                                <span class="bg-black/60 backdrop-blur-sm px-2 py-1 rounded-full text-xs"
+                                      x-text="nft.collection"></span>
+                            </div>
+                        </div>
+                        <div class="p-4">
+                            <h3 class="font-bold text-lg mb-2" x-text="nft.name"></h3>
+                            <p class="text-gray-400 text-sm mb-3" x-text="nft.description"></p>
+                            <div class="flex justify-between items-center">
+                                <span class="text-sm text-gray-400">Token ID: <span x-text="nft.tokenId"></span></span>
+                                <span class="lumera-gradient bg-clip-text text-transparent font-semibold"
+                                      x-text="nft.price + ' LUME'"></span>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- NFT Detail Modal -->
+        <template x-if="selectedNFT">
+            <div class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50"
+                 @click="closeModal()">
+                <div class="bg-gray-900 rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+                     @click.stop>
+                    <div class="relative">
+                        <button @click="closeModal()" 
+                            class="absolute top-4 right-4 w-8 h-8 bg-black/60 rounded-full flex items-center justify-center hover:bg-black/80 transition-colors">
+                            ✕
+                        </button>
+                        <img :src="selectedNFT.image" :alt="selectedNFT.name" 
+                             class="w-full h-80 object-cover rounded-t-xl">
+                    </div>
+                    <div class="p-6">
+                        <div class="mb-4">
+                            <span class="lumera-gradient bg-clip-text text-transparent text-sm font-semibold"
+                                  x-text="selectedNFT.collection"></span>
+                            <h2 class="text-2xl font-bold mb-2" x-text="selectedNFT.name"></h2>
+                            <p class="text-gray-400" x-text="selectedNFT.description"></p>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-4 mb-6">
+                            <div class="bg-white/5 rounded-lg p-3">
+                                <p class="text-sm text-gray-400">Token ID</p>
+                                <p class="font-semibold" x-text="selectedNFT.tokenId"></p>
+                            </div>
+                            <div class="bg-white/5 rounded-lg p-3">
+                                <p class="text-sm text-gray-400">Price</p>
+                                <p class="font-semibold lumera-gradient bg-clip-text text-transparent" 
+                                   x-text="selectedNFT.price + ' LUME'"></p>
+                            </div>
+                            <div class="bg-white/5 rounded-lg p-3">
+                                <p class="text-sm text-gray-400">Owner</p>
+                                <p class="font-semibold text-xs" x-text="selectedNFT.owner"></p>
+                            </div>
+                            <div class="bg-white/5 rounded-lg p-3">
+                                <p class="text-sm text-gray-400">Created</p>
+                                <p class="font-semibold" x-text="selectedNFT.created"></p>
+                            </div>
+                        </div>
+
+                        <div class="flex space-x-3">
+                            <button class="lumera-gradient text-black px-6 py-3 rounded-lg font-semibold flex-1 hover:opacity-90 transition-opacity">
+                                View on Explorer
+                            </button>
+                            <button class="bg-white/10 text-white px-6 py-3 rounded-lg font-semibold hover:bg-white/20 transition-colors">
+                                Share
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <!-- Footer -->
+        <footer class="bg-black/20 backdrop-blur-lg border-t border-white/10 py-8">
+            <div class="container mx-auto px-6 text-center">
+                <div class="mb-4">
+                    <div class="flex justify-center items-center space-x-3 mb-2">
+                        <div class="w-8 h-8 lumera-gradient rounded-full flex items-center justify-center">
+                            <span class="text-black font-bold">L</span>
+                        </div>
+                        <h3 class="text-xl font-bold">Lumera NFT Gallery</h3>
+                    </div>
+                    <p class="text-gray-400">Built for Lumera Protocol Ecosystem</p>
+                </div>
+                <div class="flex justify-center space-x-6 text-sm text-gray-400">
+                    <a href="#" class="hover:text-white transition-colors">About</a>
+                    <a href="#" class="hover:text-white transition-colors">Docs</a>
+                    <a href="https://faucet-lumera.winnode.xyz/" target="_blank" 
+                       class="hover:text-white transition-colors">Faucet</a>
+                    <a href="#" class="hover:text-white transition-colors">Support</a>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        function nftGallery() {
+            return {
+                isConnected: false,
+                address: '',
+                balance: '0.000000',
+                loading: true,
+                selectedCollection: 'all',
+                selectedNFT: null,
+                collections: [
+                    { name: 'Lumera Legends', count: 8 },
+                    { name: 'Cosmic Warriors', count: 6 },
+                    { name: 'Digital Genesis', count: 4 }
+                ],
+                nfts: [
+                    {
+                        id: 1,
+                        name: 'Lumera Guardian #001',
+                        description: 'A legendary guardian protecting the Lumera ecosystem',
+                        image: 'https://picsum.photos/400/400?random=1',
+                        collection: 'Lumera Legends',
+                        tokenId: 'LG001',
+                        price: '25.50',
+                        owner: 'lumera1abc...def123',
+                        created: '2024-12-01'
+                    },
+                    {
+                        id: 2,
+                        name: 'Cosmic Warrior Alpha',
+                        description: 'Elite warrior from the cosmic dimensions',
+                        image: 'https://picsum.photos/400/400?random=2',
+                        collection: 'Cosmic Warriors',
+                        tokenId: 'CW001',
+                        price: '18.75',
+                        owner: 'lumera1xyz...789abc',
+                        created: '2024-12-02'
+                    },
+                    {
+                        id: 3,
+                        name: 'Digital Genesis #1',
+                        description: 'The first of its kind in the digital realm',
+                        image: 'https://picsum.photos/400/400?random=3',
+                        collection: 'Digital Genesis',
+                        tokenId: 'DG001',
+                        price: '42.00',
+                        owner: 'lumera1mno...456pqr',
+                        created: '2024-12-03'
+                    },
+                    {
+                        id: 4,
+                        name: 'Lumera Guardian #002',
+                        description: 'Second guardian with enhanced powers',
+                        image: 'https://picsum.photos/400/400?random=4',
+                        collection: 'Lumera Legends',
+                        tokenId: 'LG002',
+                        price: '28.90',
+                        owner: 'lumera1stu...321vwx',
+                        created: '2024-12-04'
+                    },
+                    {
+                        id: 5,
+                        name: 'Cosmic Warrior Beta',
+                        description: 'Advanced cosmic warrior with special abilities',
+                        image: 'https://picsum.photos/400/400?random=5',
+                        collection: 'Cosmic Warriors',
+                        tokenId: 'CW002',
+                        price: '22.35',
+                        owner: 'lumera1ghi...654jkl',
+                        created: '2024-12-05'
+                    },
+                    {
+                        id: 6,
+                        name: 'Lumera Sage #001',
+                        description: 'Wise sage holding ancient Lumera knowledge',
+                        image: 'https://picsum.photos/400/400?random=6',
+                        collection: 'Lumera Legends',
+                        tokenId: 'LS001',
+                        price: '35.60',
+                        owner: 'lumera1def...987ghi',
+                        created: '2024-12-06'
+                    },
+                    {
+                        id: 7,
+                        name: 'Digital Genesis #2',
+                        description: 'Evolution of the genesis collection',
+                        image: 'https://picsum.photos/400/400?random=7',
+                        collection: 'Digital Genesis',
+                        tokenId: 'DG002',
+                        price: '38.25',
+                        owner: 'lumera1jkl...159mno',
+                        created: '2024-12-07'
+                    },
+                    {
+                        id: 8,
+                        name: 'Cosmic Warrior Gamma',
+                        description: 'Ultimate cosmic warrior with divine powers',
+                        image: 'https://picsum.photos/400/400?random=8',
+                        collection: 'Cosmic Warriors',
+                        tokenId: 'CW003',
+                        price: '45.80',
+                        owner: 'lumera1pqr...753stu',
+                        created: '2024-12-08'
+                    },
+                    {
+                        id: 9,
+                        name: 'Lumera Prophet #001',
+                        description: 'Prophet foreseeing the future of Lumera',
+                        image: 'https://picsum.photos/400/400?random=9',
+                        collection: 'Lumera Legends',
+                        tokenId: 'LP001',
+                        price: '52.10',
+                        owner: 'lumera1vwx...357yza',
+                        created: '2024-12-09'
+                    },
+                    {
+                        id: 10,
+                        name: 'Digital Genesis #3',
+                        description: 'Third generation digital masterpiece',
+                        image: 'https://picsum.photos/400/400?random=10',
+                        collection: 'Digital Genesis',
+                        tokenId: 'DG003',
+                        price: '41.90',
+                        owner: 'lumera1abc...951def',
+                        created: '2024-12-10'
+                    },
+                    {
+                        id: 11,
+                        name: 'Lumera Mystic #001',
+                        description: 'Mystical being with ethereal powers',
+                        image: 'https://picsum.photos/400/400?random=11',
+                        collection: 'Lumera Legends',
+                        tokenId: 'LM001',
+                        price: '31.75',
+                        owner: 'lumera1ghi...147jkl',
+                        created: '2024-12-11'
+                    },
+                    {
+                        id: 12,
+                        name: 'Cosmic Warrior Delta',
+                        description: 'Delta class warrior with time manipulation',
+                        image: 'https://picsum.photos/400/400?random=12',
+                        collection: 'Cosmic Warriors',
+                        tokenId: 'CW004',
+                        price: '39.45',
+                        owner: 'lumera1mno...258pqr',
+                        created: '2024-12-12'
+                    },
+                    {
+                        id: 13,
+                        name: 'Lumera Oracle #001',
+                        description: 'Oracle channeling universal wisdom',
+                        image: 'https://picsum.photos/400/400?random=13',
+                        collection: 'Lumera Legends',
+                        tokenId: 'LO001',
+                        price: '47.20',
+                        owner: 'lumera1stu...369vwx',
+                        created: '2024-12-13'
+                    },
+                    {
+                        id: 14,
+                        name: 'Digital Genesis #4',
+                        description: 'Final form of the genesis evolution',
+                        image: 'https://picsum.photos/400/400?random=14',
+                        collection: 'Digital Genesis',
+                        tokenId: 'DG004',
+                        price: '55.30',
+                        owner: 'lumera1yza...741bcd',
+                        created: '2024-12-14'
+                    },
+                    {
+                        id: 15,
+                        name: 'Cosmic Warrior Omega',
+                        description: 'The ultimate cosmic warrior, end of the line',
+                        image: 'https://picsum.photos/400/400?random=15',
+                        collection: 'Cosmic Warriors',
+                        tokenId: 'CW005',
+                        price: '68.95',
+                        owner: 'lumera1efg...852hij',
+                        created: '2024-12-15'
+                    },
+                    {
+                        id: 16,
+                        name: 'Lumera Champion #001',
+                        description: 'Champion of the Lumera tournaments',
+                        image: 'https://picsum.photos/400/400?random=16',
+                        collection: 'Lumera Legends',
+                        tokenId: 'LC001',
+                        price: '44.85',
+                        owner: 'lumera1klm...963nop',
+                        created: '2024-12-16'
+                    },
+                    {
+                        id: 17,
+                        name: 'Cosmic Warrior Epsilon',
+                        description: 'Epsilon variant with quantum abilities',
+                        image: 'https://picsum.photos/400/400?random=17',
+                        collection: 'Cosmic Warriors',
+                        tokenId: 'CW006',
+                        price: '33.60',
+                        owner: 'lumera1qrs...174tuv',
+                        created: '2024-12-17'
+                    },
+                    {
+                        id: 18,
+                        name: 'Lumera Elder #001',
+                        description: 'Ancient elder with forgotten secrets',
+                        image: 'https://picsum.photos/400/400?random=18',
+                        collection: 'Lumera Legends',
+                        tokenId: 'LE001',
+                        price: '61.40',
+                        owner: 'lumera1wxy...485zab',
+                        created: '2024-12-18'
+                    }
+                ],
+
+                init() {
+                    // Simulate loading
+                    setTimeout(() => {
+                        this.loading = false;
+                    }, 2000);
+                    
+                    // Check if Keplr is already connected
+                    this.checkConnection();
+                },
+
+                get totalNFTs() {
+                    return this.nfts.length;
+                },
+
+                get filteredNFTs() {
+                    if (this.selectedCollection === 'all') {
+                        return this.nfts;
+                    }
+                    return this.nfts.filter(nft => nft.collection === this.selectedCollection);
+                },
+
+                async connectWallet() {
+                    try {
+                        if (!window.keplr) {
+                            alert('Please install Keplr wallet extension');
+                            return;
+                        }
+
+                        // Add Lumera testnet to Keplr
+                        await window.keplr.experimentalSuggestChain({
+                            chainId: "lumera-testnet-2",
+                            chainName: "Lumera Testnet",
+                            rpc: "https://lumera-testnet-rpc.linknode.org/",
+                            rest: "https://lumera-testnet-api.linknode.org/",
+                            bip44: {
+                                coinType: 118,
+                            },
+                            bech32Config: {
+                                bech32PrefixAccAddr: "lumera",
+                                bech32PrefixAccPub: "lumerapub",
+                                bech32PrefixValAddr: "lumeravaloper",
+                                bech32PrefixValPub: "lumeravaloperpub",
+                                bech32PrefixConsAddr: "lumeravalcons",
+                                bech32PrefixConsPub: "lumeravalconspub",
+                            },
+                            currencies: [
+                                {
+                                    coinDenom: "LUME",
+                                    coinMinimalDenom: "ulume",
+                                    coinDecimals: 6,
+                                },
+                            ],
+                            feeCurrencies: [
+                                {
+                                    coinDenom: "LUME",
+                                    coinMinimalDenom: "ulume",
+                                    coinDecimals: 6,
+                                },
+                            ],
+                            stakeCurrency: {
+                                coinDenom: "LUME",
+                                coinMinimalDenom: "ulume",
+                                coinDecimals: 6,
+                            },
+                        });
+
+                        await window.keplr.enable("lumera-testnet-2");
+                        
+                        const offlineSigner = window.keplr.getOfflineSigner("lumera-testnet-2");
+                        const accounts = await offlineSigner.getAccounts();
+                        
+                        this.address = accounts[0].address;
+                        this.isConnected = true;
+                        
+                        // Simulate balance fetch
+                        this.balance = '1,250.456789';
+                        
+                        console.log('Connected to Lumera testnet:', this.address);
+                        
+                    } catch (error) {
+                        console.error('Failed to connect wallet:', error);
+                        alert('Failed to connect wallet. Please try again.');
+                    }
+                },
+
+                async checkConnection() {
+                    try {
+                        if (window.keplr) {
+                            const key = await window.keplr.getKey("lumera-testnet-2");
+                            if (key) {
+                                this.address = key.bech32Address;
+                                this.isConnected = true;
+                                this.balance = '1,250.456789';
+                            }
+                        }
+                    } catch (error) {
+                        console.log('No existing connection');
+                    }
+                },
+
+                openModal(nft) {
+                    this.selectedNFT = nft;
+                },
+
+                closeModal() {
+                    this.selectedNFT = null;
+                }
+            }
+        }
+    </script>
+</body>
+</html>
